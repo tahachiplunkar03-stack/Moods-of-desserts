@@ -1,0 +1,37 @@
+{
+  "appId": "com.moodsofdesserts.app",
+  "appName": "Moods of Desserts",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": [
+      "*.supabase.co",
+      "*.google.com",
+      "*.googleapis.com",
+      "*.gstatic.com",
+      "accounts.google.com",
+      "wa.me",
+      "api.whatsapp.com",
+      "images.unsplash.com",
+      "loremflickr.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "backgroundColor": "#2A0E25",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#2A0E25"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Moods of Desserts</string>
+    <string name="title_activity_main">Moods of Desserts</string>
+    <string name="package_name">com.moodsofdesserts.app</string>
+    <string name="custom_url_scheme">com.moodsofdesserts.app</string>
+</resources>

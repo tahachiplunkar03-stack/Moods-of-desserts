@@ -1,0 +1,8 @@
+{
+  "version": "1.0.0",
+  "build_number": 1,
+  "title": "Welcome to Moods of Desserts",
+  "notes": "Initial release with 3D cake builder, signature desserts, and live order tracking.",
+  "update_type": "live",
+  "released_at": "2026-11-28T22:30:00Z"
+}
