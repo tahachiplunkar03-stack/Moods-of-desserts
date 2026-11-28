@@ -25,8 +25,14 @@ jobs:
         node-version: '22'
         cache: 'npm'
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
+    - name: Configure Pre-installed Android SDK & Licenses
+      run: |
+        echo "Configuring pre-installed Android SDK..."
+        echo "ANDROID_HOME: $ANDROID_HOME"
+        # Accept all Android SDK licenses
+        yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+        # Ensure Android 35 platform and build-tools are ready
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
 
     - name: Install Dependencies & Prepare Assets
       run: |
