@@ -4,7 +4,13 @@ const path = require('path');
 const srcPath = path.join(__dirname, 'moods-app-full.html');
 let html = fs.readFileSync(srcPath, 'utf8');
 
-// 1. Add Google Identity Services script into head
+// 1. Mobile Full Screen Viewport Meta Tag
+html = html.replace(
+  /<meta name="viewport"[^>]*>/,
+  '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">'
+);
+
+// 2. Add Google Identity Services script into head
 if (!html.includes('accounts.google.com/gsi/client')) {
   html = html.replace(
     '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>',
@@ -12,7 +18,60 @@ if (!html.includes('accounts.google.com/gsi/client')) {
   );
 }
 
-// 2. Add Update Modal HTML before </body>
+// 3. OTA Instant Bootloader in <head>
+const otaBootloader = `
+<script>
+(function() {
+  try {
+    var o = localStorage.getItem('mod_live_ota_html');
+    var b = parseInt(localStorage.getItem('mod_live_ota_build') || '0', 10);
+    if (o && b > 1 && !window.__is_ota_active) {
+      window.__is_ota_active = true;
+      document.open();
+      document.write(o);
+      document.close();
+    }
+  } catch (e) {}
+})();
+</script>`;
+
+if (!html.includes('__is_ota_active')) {
+  html = html.replace('<head>', '<head>' + otaBootloader);
+}
+
+// 4. Mobile Screen Reset CSS: 100% width, height, safe areas, no horizontal overflow
+const mobileResetCss = `
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  scroll-padding-top: 104px;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-height: -webkit-fill-available;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  position: relative;
+  background: radial-gradient(70% 35% at 85% 0%,rgba(232,128,79,.10),transparent),#2A0E25;
+  background-color: #2A0E25;
+}`;
+
+html = html.replace(/html\{scroll-behavior:smooth;scroll-padding-top:104px\}\s*body\{position:relative;background:radial-gradient\(70% 35% at 85% 0%,rgba\(232,128,79,\.10\),transparent\),#2A0E25\}/, mobileResetCss);
+
+// 5. Ensure Hero Section completely fills mobile screen height
+html = html.replace('min-h-[85vh]', 'min-h-[95vh] md:min-h-[85vh]');
+
+// 6. Add In-App Live Update Modal before </body>
 const updateModalHtml = `
 <!-- In-App Live OTA Update Modal -->
 <div id="upd-modal" class="fixed inset-0 z-[99] hidden place-items-center bg-espresso/85 px-5 backdrop-blur-md">
@@ -37,7 +96,7 @@ if (!html.includes('id="upd-modal"')) {
   html = html.replace('</body>', updateModalHtml + '\n</body>');
 }
 
-// 3. Add Google Button & Version Check UI in acct()
+// 7. Version & Check update card in Account sheet
 const versionCheckCard = `
     <div class="mt-5 flex items-center justify-between rounded-2xl border border-gold/20 bg-cream/5 px-4 py-3 text-left">
       <div>
@@ -79,7 +138,6 @@ if (html.includes(oldAcctGuest)) {
   html = html.replace(oldAcctGuest, newAcctGuest);
 }
 
-// In acct() for logged-in user, also add versionCheckCard
 const oldAcctUserEnd = `<button id="aout" class="mt-3 text-sm text-cream/60">Sign out</button> <button id="adel" class="ml-5 mt-3 text-sm text-red-300/80">Delete account</button>\`;`;
 const newAcctUserEnd = `<button id="aout" class="mt-3 text-sm text-cream/60">Sign out</button> <button id="adel" class="ml-5 mt-3 text-sm text-red-300/80">Delete account</button>
     ${versionCheckCard}\`;
@@ -89,8 +147,8 @@ if (html.includes(oldAcctUserEnd)) {
   html = html.replace(oldAcctUserEnd, newAcctUserEnd);
 }
 
-// 4. Inject Google OAuth & In-App Update Logic
-const updateAndAuthLogic = `
+// 8. Inject Live In-App OTA Update & Google Logic
+const liveUpdateAndAuthLogic = `
 // ---- Live In-App OTA Updates & Google Login ----
 const CURRENT_VERSION = '1.0.0';
 const CURRENT_BUILD = 1;
@@ -98,28 +156,32 @@ let pendingUpdate = null;
 const GOOGLE_CLIENT_ID = '358742876615-YOUR_CLIENT_ID.apps.googleusercontent.com';
 const LOCAL_ORDERS_KEY = 'mod_orders_cache';
 const LOCAL_PROFILE_KEY = 'mod_profile_cache';
+const REMOTE_VERSION_URL = 'https://raw.githubusercontent.com/tahachiplunkar03-stack/Moods-of-desserts/main/dist/version.json';
+const REMOTE_HTML_URL = 'https://raw.githubusercontent.com/tahachiplunkar03-stack/Moods-of-desserts/main/dist/index.html';
 
 async function checkForAppUpdates(manual = false) {
   if (manual) toast('Checking for updates… ⏳');
   let remote = null;
 
-  // 1. Check Supabase app_updates table
-  if (SB_ON) {
+  // 1. Check live remote GitHub endpoint (ensures OTA reaches EVERY device worldwide)
+  try {
+    const res = await fetch(REMOTE_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (res.ok) remote = await res.json();
+  } catch (e) {
+    console.warn('Remote version fetch failed:', e);
+  }
+
+  // 2. Fallback to Supabase app_updates table
+  if (!remote && SB_ON) {
     try {
       const r = await sbf('/rest/v1/app_updates?select=*&order=build_number.desc&limit=1');
       if (r.data && r.data[0]) remote = r.data[0];
     } catch (e) {}
   }
 
-  // 2. Check version.json fallback
-  if (!remote) {
-    try {
-      const res = await fetch('version.json?t=' + Date.now());
-      if (res.ok) remote = await res.json();
-    } catch (e) {}
-  }
+  const activeBuild = parseInt(localStorage.getItem('mod_live_ota_build') || CURRENT_BUILD.toString(), 10);
 
-  if (remote && remote.build_number > CURRENT_BUILD) {
+  if (remote && remote.build_number > activeBuild) {
     pendingUpdate = remote;
     $('#upd-title').textContent = remote.title || 'Update Available!';
     $('#upd-ver').textContent = 'v' + remote.version;
@@ -129,13 +191,13 @@ async function checkForAppUpdates(manual = false) {
     modal.classList.add('grid');
     if (window.lucide) lucide.createIcons();
   } else if (manual) {
-    toast(\`You're on the latest version v\${CURRENT_VERSION} ✨\`);
+    toast(\`You're on the latest version v\${localStorage.getItem('mod_live_ota_ver') || CURRENT_VERSION} ✨\`);
   }
 }
 
-function applyAppUpdate() {
+async function applyAppUpdate() {
   if (!pendingUpdate) return;
-  toast('Updating app… 🚀');
+  toast('Downloading & applying update… 🚀');
   const modal = $('#upd-modal');
   modal.classList.add('hidden');
   modal.classList.remove('grid');
@@ -145,13 +207,30 @@ function applyAppUpdate() {
     return;
   }
 
-  // Live OTA update: wipe browser cache & reload fresh assets
-  if ('caches' in window) {
-    caches.keys().then(names => names.forEach(name => caches.delete(name)));
+  // Live OTA Hot-Code Push: Fetch latest index.html directly from GitHub
+  try {
+    const res = await fetch(REMOTE_HTML_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (res.ok) {
+      const newHtml = await res.text();
+      if (newHtml && newHtml.includes('Moods of Desserts')) {
+        localStorage.setItem('mod_live_ota_html', newHtml);
+        localStorage.setItem('mod_live_ota_build', pendingUpdate.build_number.toString());
+        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version);
+        toast('Update applied successfully! Loading… ✨');
+        setTimeout(() => {
+          document.open();
+          document.write(newHtml);
+          document.close();
+        }, 600);
+        return;
+      }
+    }
+  } catch (e) {
+    console.error('OTA fetch error:', e);
+    toast('Could not download live update. Retrying…');
   }
-  setTimeout(() => {
-    window.location.reload(true);
-  }, 500);
+
+  setTimeout(() => { window.location.reload(true); }, 500);
 }
 
 // Google Login Handler
@@ -251,6 +330,7 @@ if (window.Capacitor) {
     if (StatusBar) {
       StatusBar.setBackgroundColor({ color: '#2A0E25' }).catch(() => {});
       StatusBar.setStyle({ style: 'DARK' }).catch(() => {});
+      StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
     }
     if (App) {
       App.addListener('backButton', ({ canGoBack }) => {
@@ -277,10 +357,9 @@ if (window.Capacitor) {
 }
 `;
 
-// Inject before const UPI_ID
-html = html.replace('const UPI_ID = ', updateAndAuthLogic + '\nconst UPI_ID = ');
+html = html.replace('const UPI_ID = ', liveUpdateAndAuthLogic + '\nconst UPI_ID = ');
 
-// 5. Update loadUser to cache profile
+// 9. Update loadUser to cache profile
 const oldLoadUser = `async function loadUser(user) { // build U and P from the session + profiles row
   if (!user) { U = null; P = { mode: 'Delivery' }; return; }
   const md = user.user_metadata || {};
@@ -309,7 +388,7 @@ if (html.includes(oldLoadUser)) {
   html = html.replace(oldLoadUser, newLoadUser);
 }
 
-// 6. Update asave to cache profile in localStorage
+// 10. Update asave to cache profile in localStorage
 const oldAsave = `bar(); sheet(false); toast('Saved. These details will be added to your orders.');`;
 const newAsave = `try { localStorage.setItem(LOCAL_PROFILE_KEY + '_' + U.id, JSON.stringify(P)); } catch (e) {}
     bar(); sheet(false); toast('Saved to database. These details will be added to your orders.');`;
@@ -317,7 +396,7 @@ if (html.includes(oldAsave)) {
   html = html.replace(oldAsave, newAsave);
 }
 
-// 7. Update placed(method) to cache orders locally and save to database
+// 11. Update placed(method) to cache orders locally and save to database
 const oldPlaced = `async function placed(method) { // save the order in Supabase; WhatsApp / UPI continue as before
   if (!cur || !cur.n) return;
   const snap = { ...cur }, mode = P.mode || 'Delivery', no = 'MOD' + Math.floor(1000 + Math.random() * 9000);
@@ -366,7 +445,7 @@ if (html.includes(oldPlaced)) {
   html = html.replace(oldPlaced, newPlaced);
 }
 
-// 8. Update lastOrder and trk() to display active order tracker + previous order history
+// 12. Update lastOrder and trk()
 const oldTrk = `async function trk() {
   const o = $('#trk'), b = $('#tbody');
   o.classList.remove('hidden'); o.classList.add('grid');
@@ -440,7 +519,7 @@ if (html.includes(oldTrk)) {
   html = html.replace(oldTrk, newTrk);
 }
 
-// 9. Add event listeners for #gbtn, #btn-check-update, #upd-apply-btn, #upd-later-btn
+// 13. Event listeners
 const oldAbodyClick = `$('#abody').addEventListener('click', async e => {
   const t = e.target.closest('button');
   if (!t) return;
@@ -457,7 +536,7 @@ if (html.includes(oldAbodyClick)) {
   html = html.replace(oldAbodyClick, newAbodyClick);
 }
 
-// 10. Listen to Update modal buttons and auto-check on startup
+// 14. Initialize
 const oldInit = `head();
 tabs(); grid(); feat(); atelier(); bar(); route();
 if (window.lucide) lucide.createIcons();`;
@@ -475,8 +554,8 @@ $('#upd-later-btn').onclick = () => {
   m.classList.remove('grid');
 };
 
-// Automatic silent update check 2 seconds after startup
-setTimeout(() => { checkForAppUpdates(false); }, 2000);`;
+// Automatic silent update check 1.5 seconds after startup
+setTimeout(() => { checkForAppUpdates(false); }, 1500);`;
 
 if (html.includes(oldInit)) {
   html = html.replace(oldInit, newInit);
@@ -489,8 +568,4 @@ if (!fs.existsSync(distDir)) fs.mkdirSync(distDir, { recursive: true });
 fs.writeFileSync(path.join(distDir, 'index.html'), html, 'utf8');
 fs.writeFileSync(path.join(__dirname, 'index.html'), html, 'utf8');
 
-// Copy privacy and delete account pages to dist as well
-fs.copyFileSync(path.join(__dirname, 'privacy.html'), path.join(distDir, 'privacy.html'));
-fs.copyFileSync(path.join(__dirname, 'delete-account.html'), path.join(distDir, 'delete-account.html'));
-
-console.log('Successfully generated dist/index.html and root index.html with In-App OTA Updates, Google Sign-in & Database persistence!');
+console.log('Successfully generated updated HTML with Mobile Screen Fill & Remote OTA Hot-Code Push!');

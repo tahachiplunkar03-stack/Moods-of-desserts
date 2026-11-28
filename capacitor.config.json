@@ -11,6 +11,7 @@
       "*.google.com",
       "*.googleapis.com",
       "*.gstatic.com",
+      "raw.githubusercontent.com",
       "accounts.google.com",
       "wa.me",
       "api.whatsapp.com",
@@ -21,17 +22,19 @@
   "android": {
     "allowMixedContent": true,
     "captureInput": true,
-    "webContentsDebuggingEnabled": true
+    "webContentsDebuggingEnabled": true,
+    "backgroundColor": "#2A0E25"
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1800,
+      "launchShowDuration": 1500,
       "backgroundColor": "#2A0E25",
       "showSpinner": false
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#2A0E25"
+      "backgroundColor": "#2A0E25",
+      "overlaysWebView": false
     }
   }
 }

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.1",
-  "build_number": 2,
-  "title": "Official MOD Brand Logo Update! 🍰",
-  "notes": "Updated the official Moods of Desserts logo across the app, splash screen and launcher icon.",
+  "version": "1.0.2",
+  "build_number": 3,
+  "title": "Official Logo & Mobile Full-Screen Update! 🍰",
+  "notes": "Full edge-to-edge mobile screen fill, updated official MOD brand logo, and instant in-app live updates.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-28T17:34:21.741Z"
+  "released_at": "2026-11-28T23:10:00Z"
 }
