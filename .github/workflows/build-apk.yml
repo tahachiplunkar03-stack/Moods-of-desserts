@@ -27,12 +27,12 @@ jobs:
 
     - name: Configure Pre-installed Android SDK & Licenses
       run: |
-        echo "Configuring pre-installed Android SDK..."
+        echo "Configuring Android SDK..."
         echo "ANDROID_HOME: $ANDROID_HOME"
-        # Accept all Android SDK licenses
+        # Accept all Android licenses
         yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-        # Ensure Android 35 platform and build-tools are ready
-        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
+        # Install platforms and build tools for compileSdk 36 and 35
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0" || true
 
     - name: Install Dependencies & Prepare Assets
       run: |
@@ -44,12 +44,12 @@ jobs:
       run: |
         cd android
         chmod +x gradlew
-        ./gradlew assembleDebug --stacktrace
+        ./gradlew assembleDebug --no-daemon --stacktrace
 
     - name: Build Release AAB (for Play Store)
       run: |
         cd android
-        ./gradlew bundleRelease --stacktrace
+        ./gradlew bundleRelease --no-daemon --stacktrace
 
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4
