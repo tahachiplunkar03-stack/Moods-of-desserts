@@ -27,11 +27,14 @@ const otaBootloader = `
     var b = parseInt(localStorage.getItem('mod_live_ota_build') || '0', 10);
     if (o && b > 1 && !window.__is_ota_active) {
       window.__is_ota_active = true;
-      document.open();
+      document.open('text/html', 'replace');
       document.write(o);
       document.close();
+      document.write('<style>body{display:none!important}</style><script type="text/plain">');
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('OTA bootloader error:', e);
+  }
 })();
 </script>`;
 
@@ -71,29 +74,36 @@ html = html.replace(/html\{scroll-behavior:smooth;scroll-padding-top:104px\}\s*b
 // 5. Ensure Hero Section completely fills mobile screen height
 html = html.replace('min-h-[85vh]', 'min-h-[95vh] md:min-h-[85vh]');
 
-// 6. Add In-App Live Update Modal before </body>
+// 6. In-App Live Update Modal - MUST be placed BEFORE main <script> tag
 const updateModalHtml = `
 <!-- In-App Live OTA Update Modal -->
 <div id="upd-modal" class="fixed inset-0 z-[99] hidden place-items-center bg-espresso/85 px-5 backdrop-blur-md">
-  <div class="glass relative max-h-[92vh] w-full max-w-sm rounded-3xl p-7 text-center pop border border-gold/30">
+  <div class="glass relative max-h-[92vh] w-full max-w-sm rounded-3xl p-7 text-center pop border border-gold/30 shadow-2xl">
     <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-gold/15 text-gold text-2xl">✨</div>
     <span class="gold mt-3 inline-block rounded-full px-3 py-0.5 text-[10px] font-bold">New Update Available</span>
     <h3 class="mt-2 font-serif text-2xl font-bold" id="upd-title">Update Available</h3>
-    <p class="mt-1 text-xs text-gold font-medium" id="upd-ver">v1.0.1</p>
+    <p class="mt-1 text-xs text-gold font-medium" id="upd-ver">v1.0.3</p>
     <div class="mt-4 rounded-2xl bg-espresso/60 p-4 text-left border border-gold/10">
       <p class="text-[11px] uppercase tracking-wider text-cream/50 font-semibold">What's New:</p>
       <p class="mt-1 text-xs leading-relaxed text-cream/80" id="upd-notes">Fresh new items added to the menu & performance enhancements.</p>
     </div>
     <div class="mt-6 flex flex-col gap-2">
-      <button id="upd-apply-btn" class="gold w-full rounded-full px-6 py-3.5 text-sm font-semibold transition active:scale-95 shadow-lg shadow-gold/20">Update Now</button>
-      <button id="upd-later-btn" class="text-xs text-cream/50 py-2">Maybe later</button>
+      <button id="upd-apply-btn" type="button" class="gold w-full rounded-full px-6 py-3.5 text-sm font-semibold transition active:scale-95 shadow-lg shadow-gold/20 flex items-center justify-center gap-2">
+        <span>Update Now</span>
+      </button>
+      <button id="upd-later-btn" type="button" class="text-xs text-cream/50 py-2">Maybe later</button>
     </div>
   </div>
 </div>
 `;
 
+const mainScriptMarker = '<script>\n// ---- Supabase:';
 if (!html.includes('id="upd-modal"')) {
-  html = html.replace('</body>', updateModalHtml + '\n</body>');
+  if (html.includes(mainScriptMarker)) {
+    html = html.replace(mainScriptMarker, updateModalHtml + '\n' + mainScriptMarker);
+  } else {
+    html = html.replace('</body>', updateModalHtml + '\n</body>');
+  }
 }
 
 // 7. Version & Check update card in Account sheet
@@ -180,30 +190,53 @@ async function checkForAppUpdates(manual = false) {
   }
 
   const activeBuild = parseInt(localStorage.getItem('mod_live_ota_build') || CURRENT_BUILD.toString(), 10);
+  const activeVer = localStorage.getItem('mod_live_ota_ver') || CURRENT_VERSION;
+  const appVerEl = document.getElementById('app-ver');
+  if (appVerEl) appVerEl.textContent = activeVer;
 
   if (remote && remote.build_number > activeBuild) {
     pendingUpdate = remote;
-    $('#upd-title').textContent = remote.title || 'Update Available!';
-    $('#upd-ver').textContent = 'v' + remote.version;
-    $('#upd-notes').textContent = remote.notes || 'Exciting new treats and performance improvements are ready!';
-    const modal = $('#upd-modal');
-    modal.classList.remove('hidden');
-    modal.classList.add('grid');
+    const ut = document.getElementById('upd-title'); if (ut) ut.textContent = remote.title || 'Update Available!';
+    const uv = document.getElementById('upd-ver'); if (uv) uv.textContent = 'v' + remote.version;
+    const un = document.getElementById('upd-notes'); if (un) un.textContent = remote.notes || 'Exciting new treats and performance improvements are ready!';
+    const btn = document.getElementById('upd-apply-btn');
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Update Now</span>';
+      btn.classList.remove('opacity-75', 'cursor-not-allowed');
+    }
+    const modal = document.getElementById('upd-modal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('grid');
+    }
     if (window.lucide) lucide.createIcons();
   } else if (manual) {
-    toast(\`You're on the latest version v\${localStorage.getItem('mod_live_ota_ver') || CURRENT_VERSION} ✨\`);
+    toast(\`You're on the latest version v\${activeVer} ✨\`);
   }
 }
 
 async function applyAppUpdate() {
-  if (!pendingUpdate) return;
+  const btn = document.getElementById('upd-apply-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="inline-block animate-spin mr-2">⏳</span> Downloading…';
+    btn.classList.add('opacity-75', 'cursor-not-allowed');
+  }
   toast('Downloading & applying update… 🚀');
-  const modal = $('#upd-modal');
-  modal.classList.add('hidden');
-  modal.classList.remove('grid');
+
+  if (!pendingUpdate) {
+    try {
+      const vRes = await fetch(REMOTE_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+      if (vRes.ok) pendingUpdate = await vRes.json();
+    } catch (e) {}
+    if (!pendingUpdate) pendingUpdate = { build_number: 4, version: '1.0.3' };
+  }
 
   if (pendingUpdate.update_type === 'store' && pendingUpdate.download_url) {
     window.open(pendingUpdate.download_url, '_blank');
+    const modal = document.getElementById('upd-modal');
+    if (modal) { modal.classList.add('hidden'); modal.classList.remove('grid'); }
     return;
   }
 
@@ -214,24 +247,50 @@ async function applyAppUpdate() {
       const newHtml = await res.text();
       if (newHtml && newHtml.includes('Moods of Desserts')) {
         localStorage.setItem('mod_live_ota_html', newHtml);
-        localStorage.setItem('mod_live_ota_build', pendingUpdate.build_number.toString());
-        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version);
-        toast('Update applied successfully! Loading… ✨');
+        localStorage.setItem('mod_live_ota_build', String(pendingUpdate.build_number || 4));
+        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version || '1.0.3');
+        if (btn) btn.innerHTML = '✨ Restarting…';
+        toast('Update downloaded! Restarting app… ✨');
         setTimeout(() => {
-          document.open();
-          document.write(newHtml);
-          document.close();
-        }, 600);
+          window.location.reload(true);
+        }, 700);
         return;
       }
     }
+    throw new Error('Downloaded HTML verification failed');
   } catch (e) {
     console.error('OTA fetch error:', e);
-    toast('Could not download live update. Retrying…');
+    toast('Update download failed. Please check internet connection.');
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Retry Update</span>';
+      btn.classList.remove('opacity-75', 'cursor-not-allowed');
+    }
   }
-
-  setTimeout(() => { window.location.reload(true); }, 500);
 }
+
+// Delegated click handler for OTA Update Modal buttons & check update
+document.addEventListener('click', function(e) {
+  const targetApply = e.target.closest('#upd-apply-btn');
+  if (targetApply) {
+    applyAppUpdate();
+    return;
+  }
+  const targetLater = e.target.closest('#upd-later-btn');
+  if (targetLater) {
+    const m = document.getElementById('upd-modal');
+    if (m) {
+      m.classList.add('hidden');
+      m.classList.remove('grid');
+    }
+    return;
+  }
+  const targetCheck = e.target.closest('#btn-check-update');
+  if (targetCheck) {
+    checkForAppUpdates(true);
+    return;
+  }
+});
 
 // Google Login Handler
 async function loginWithGoogle() {
@@ -528,8 +587,8 @@ const oldAbodyClick = `$('#abody').addEventListener('click', async e => {
 const newAbodyClick = `$('#abody').addEventListener('click', async e => {
   const t = e.target.closest('button');
   if (!t) return;
-  if (t.id === 'gbtn') { loginWithGoogle(); return; }
-  if (t.id === 'btn-check-update') { checkForAppUpdates(true); return; }
+  if (t.id === 'gbtn' || t.closest('#gbtn')) { loginWithGoogle(); return; }
+  if (t.id === 'btn-check-update' || t.closest('#btn-check-update')) { checkForAppUpdates(true); return; }
   if (t.dataset.am) { AM = t.dataset.am; acct(); }`;
 
 if (html.includes(oldAbodyClick)) {
@@ -546,12 +605,16 @@ head();
 tabs(); grid(); feat(); atelier(); bar(); route();
 if (window.lucide) lucide.createIcons();
 
-// Update modal listeners
-$('#upd-apply-btn').onclick = applyAppUpdate;
-$('#upd-later-btn').onclick = () => {
-  const m = $('#upd-modal');
-  m.classList.add('hidden');
-  m.classList.remove('grid');
+// Direct update modal listeners
+const _applyBtn = document.getElementById('upd-apply-btn');
+if (_applyBtn) _applyBtn.onclick = applyAppUpdate;
+const _laterBtn = document.getElementById('upd-later-btn');
+if (_laterBtn) _laterBtn.onclick = () => {
+  const m = document.getElementById('upd-modal');
+  if (m) {
+    m.classList.add('hidden');
+    m.classList.remove('grid');
+  }
 };
 
 // Automatic silent update check 1.5 seconds after startup
