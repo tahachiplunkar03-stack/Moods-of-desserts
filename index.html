@@ -6,8 +6,8 @@
   try {
     var o = localStorage.getItem('mod_live_ota_html');
     var b = parseInt(localStorage.getItem('mod_live_ota_build') || '0', 10);
-    // Auto-heal: Purge any corrupted cache containing body{display:none
-    if (o && o.indexOf('body{display:none') !== -1) {
+    // Auto-heal: Purge any corrupt cache that has the bad style tag
+    if (o && o.indexOf('<style' + '>body{display:none') !== -1) {
       localStorage.removeItem('mod_live_ota_html');
       localStorage.removeItem('mod_live_ota_build');
       localStorage.removeItem('mod_live_ota_ver');
@@ -725,8 +725,8 @@ const GL = (() => {
 
 
 // ---- Live In-App OTA Updates & Google Login ----
-const CURRENT_VERSION = '1.0.4';
-const CURRENT_BUILD = 5;
+const CURRENT_VERSION = '1.0.5';
+const CURRENT_BUILD = 6;
 let pendingUpdate = null;
 const GOOGLE_CLIENT_ID = '358742876615-YOUR_CLIENT_ID.apps.googleusercontent.com';
 const LOCAL_ORDERS_KEY = 'mod_orders_cache';
@@ -738,12 +738,22 @@ async function checkForAppUpdates(manual = false) {
   if (manual) toast('Checking for updates… ⏳');
   let remote = null;
 
-  // 1. Check live remote GitHub endpoint (ensures OTA reaches EVERY device worldwide)
-  try {
-    const res = await fetch(REMOTE_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
-    if (res.ok) remote = await res.json();
-  } catch (e) {
-    console.warn('Remote version fetch failed:', e);
+  // 1. Check live remote endpoints (GitHub raw + jsDelivr edge CDN)
+  const versionUrls = [
+    REMOTE_VERSION_URL + '?t=' + Date.now(),
+    'https://cdn.jsdelivr.net/gh/tahachiplunkar03-stack/Moods-of-desserts@main/dist/version.json?t=' + Date.now()
+  ];
+
+  for (const vu of versionUrls) {
+    try {
+      const res = await fetch(vu, { cache: 'no-store' });
+      if (res.ok) {
+        remote = await res.json();
+        if (remote && remote.build_number) break;
+      }
+    } catch (e) {
+      console.warn('Version check error on:', vu, e);
+    }
   }
 
   // 2. Fallback to Supabase app_updates table
@@ -795,7 +805,7 @@ async function applyAppUpdate() {
       const vRes = await fetch(REMOTE_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
       if (vRes.ok) pendingUpdate = await vRes.json();
     } catch (e) {}
-    if (!pendingUpdate) pendingUpdate = { build_number: 4, version: '1.0.3' };
+    if (!pendingUpdate) pendingUpdate = { build_number: 6, version: '1.0.5' };
   }
 
   if (pendingUpdate.update_type === 'store' && pendingUpdate.download_url) {
@@ -805,32 +815,49 @@ async function applyAppUpdate() {
     return;
   }
 
-  // Live OTA Hot-Code Push: Fetch latest index.html directly from GitHub
-  try {
-    const res = await fetch(REMOTE_HTML_URL + '?t=' + Date.now(), { cache: 'no-store' });
-    if (res.ok) {
-      const newHtml = await res.text();
-      if (newHtml && newHtml.includes('Moods of Desserts') && newHtml.indexOf('body{display:none') === -1) {
-        localStorage.setItem('mod_live_ota_html', newHtml);
-        localStorage.setItem('mod_live_ota_build', String(pendingUpdate.build_number || 5));
-        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version || '1.0.4');
-        if (btn) btn.innerHTML = '✨ Restarting…';
-        toast('Update downloaded! Restarting app… ✨');
-        setTimeout(() => {
-          window.location.reload(true);
-        }, 700);
-        return;
+  // Live OTA Hot-Code Push: Download from primary GitHub raw or jsDelivr global edge CDN
+  const endpoints = [
+    REMOTE_HTML_URL + '?t=' + Date.now(),
+    'https://cdn.jsdelivr.net/gh/tahachiplunkar03-stack/Moods-of-desserts@main/dist/index.html?t=' + Date.now()
+  ];
+
+  let newHtml = null;
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.length > 50000 && text.includes('Moods of Desserts')) {
+          newHtml = text;
+          break;
+        }
       }
+    } catch (err) {
+      console.warn('Endpoint fetch failed:', url, err);
     }
-    throw new Error('Downloaded HTML verification failed');
-  } catch (e) {
-    console.error('OTA fetch error:', e);
-    toast('Update download failed. Please check internet connection.');
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '<span>Retry Update</span>';
-      btn.classList.remove('opacity-75', 'cursor-not-allowed');
+  }
+
+  if (newHtml) {
+    try {
+      localStorage.setItem('mod_live_ota_html', newHtml);
+      localStorage.setItem('mod_live_ota_build', String(pendingUpdate.build_number || 6));
+      localStorage.setItem('mod_live_ota_ver', pendingUpdate.version || '1.0.5');
+      if (btn) btn.innerHTML = '✨ Restarting…';
+      toast('Update downloaded! Restarting app… ✨');
+      setTimeout(() => {
+        window.location.reload(true);
+      }, 700);
+      return;
+    } catch (storageErr) {
+      console.error('Storage error:', storageErr);
     }
+  }
+
+  toast('Update download could not complete. Retrying…');
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = '<span>Retry Update</span>';
+    btn.classList.remove('opacity-75', 'cursor-not-allowed');
   }
 }
 
@@ -1046,7 +1073,7 @@ function acct() {
     <div class="mt-5 flex items-center justify-between rounded-2xl border border-gold/20 bg-cream/5 px-4 py-3 text-left">
       <div>
         <p class="text-xs font-semibold text-cream">App Version</p>
-        <p class="text-[11px] text-cream/50">v<span id="app-ver">1.0.4</span> · <span id="app-status">Up to date</span></p>
+        <p class="text-[11px] text-cream/50">v<span id="app-ver">1.0.5</span> · <span id="app-status">Up to date</span></p>
       </div>
       <button type="button" id="btn-check-update" class="rounded-full border border-gold/40 px-3.5 py-1.5 text-xs font-semibold text-gold transition active:scale-95 hover:bg-gold/10 flex items-center gap-1.5">
         <i data-lucide="refresh-cw" class="h-3 w-3"></i> Check update
