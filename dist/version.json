@@ -1,9 +1,9 @@
 {
-  "version": "1.0.5",
-  "build_number": 6,
-  "title": "Instant Live Update & Screen Fix! 🍰",
-  "notes": "Seamless one-tap updates via global CDN, edge-to-edge mobile screen fill, and official logo.",
+  "version": "1.0.6",
+  "build_number": 7,
+  "title": "Account Profile, Address & Live Orders Tab! 🍰",
+  "notes": "Full Profile & Address management with Phone, Mode & Pincode, reliable Account & Orders tabs, and live order tracking.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-29T09:39:59.816Z"
+  "released_at": "2026-11-29T09:58:18.553Z"
 }
