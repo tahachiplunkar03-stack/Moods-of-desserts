@@ -1,9 +1,9 @@
 {
-  "version": "1.0.3",
-  "build_number": 4,
-  "title": "One-Tap Live Update & Full Screen Fix! 🍰",
-  "notes": "Fixed one-tap live updates, official logo, and full edge-to-edge mobile screen fill.",
+  "version": "1.0.4",
+  "build_number": 5,
+  "title": "Instant Screen Fix & Full View! 🍰",
+  "notes": "Resolved maroon screen freeze, restored all animations, and activated smooth live OTA updates.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-29T09:23:22.103Z"
+  "released_at": "2026-11-29T09:33:59.661Z"
 }

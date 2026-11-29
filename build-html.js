@@ -25,12 +25,18 @@ const otaBootloader = `
   try {
     var o = localStorage.getItem('mod_live_ota_html');
     var b = parseInt(localStorage.getItem('mod_live_ota_build') || '0', 10);
+    // Auto-heal: Purge any corrupted cache containing body{display:none
+    if (o && o.indexOf('body{display:none') !== -1) {
+      localStorage.removeItem('mod_live_ota_html');
+      localStorage.removeItem('mod_live_ota_build');
+      localStorage.removeItem('mod_live_ota_ver');
+      o = null;
+    }
     if (o && b > 1 && !window.__is_ota_active) {
       window.__is_ota_active = true;
-      document.open('text/html', 'replace');
+      document.open();
       document.write(o);
       document.close();
-      document.write('<style>body{display:none!important}</style><script type="text/plain">');
     }
   } catch (e) {
     console.warn('OTA bootloader error:', e);
@@ -245,10 +251,10 @@ async function applyAppUpdate() {
     const res = await fetch(REMOTE_HTML_URL + '?t=' + Date.now(), { cache: 'no-store' });
     if (res.ok) {
       const newHtml = await res.text();
-      if (newHtml && newHtml.includes('Moods of Desserts')) {
+      if (newHtml && newHtml.includes('Moods of Desserts') && newHtml.indexOf('body{display:none') === -1) {
         localStorage.setItem('mod_live_ota_html', newHtml);
-        localStorage.setItem('mod_live_ota_build', String(pendingUpdate.build_number || 4));
-        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version || '1.0.3');
+        localStorage.setItem('mod_live_ota_build', String(pendingUpdate.build_number || 5));
+        localStorage.setItem('mod_live_ota_ver', pendingUpdate.version || '1.0.4');
         if (btn) btn.innerHTML = '✨ Restarting…';
         toast('Update downloaded! Restarting app… ✨');
         setTimeout(() => {
@@ -618,7 +624,17 @@ if (_laterBtn) _laterBtn.onclick = () => {
 };
 
 // Automatic silent update check 1.5 seconds after startup
-setTimeout(() => { checkForAppUpdates(false); }, 1500);`;
+setTimeout(() => { checkForAppUpdates(false); }, 1500);
+
+// Failsafe: Ensure intro curtain always vanishes cleanly
+setTimeout(() => {
+  const intro = document.getElementById('intro');
+  if (intro) {
+    intro.style.opacity = '0';
+    intro.style.pointerEvents = 'none';
+    setTimeout(() => { if (intro) intro.style.display = 'none'; }, 500);
+  }
+}, 2200);`;
 
 if (html.includes(oldInit)) {
   html = html.replace(oldInit, newInit);
