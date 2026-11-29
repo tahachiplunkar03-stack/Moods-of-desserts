@@ -1,9 +1,9 @@
 {
-  "version": "1.0.6",
-  "build_number": 7,
-  "title": "Account Profile, Address & Live Orders Tab! 🍰",
-  "notes": "Full Profile & Address management with Phone, Mode & Pincode, reliable Account & Orders tabs, and live order tracking.",
+  "version": "1.0.7",
+  "build_number": 8,
+  "title": "Official Logo, Admin Dashboard & Per-KM Delivery! 🍰",
+  "notes": "Brand new launcher logo, Admin portal for orders, distance-based delivery rates, and phone/email login.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-29T09:58:18.553Z"
+  "released_at": "2026-11-29T10:12:37.156Z"
 }
