@@ -126,9 +126,8 @@ const injectedModalsHtml = `
 
     <!-- Admin Navigation Tabs -->
     <div class="mt-4 flex gap-1 rounded-2xl bg-espresso/60 p-1 border border-gold/15">
-      <button type="button" data-atab="orders" id="admin-tab-orders" class="flex-1 rounded-xl py-2 text-xs font-semibold transition gold shadow">📦 Orders</button>
-      <button type="button" data-atab="rates" id="admin-tab-rates" class="flex-1 rounded-xl py-2 text-xs font-semibold transition text-cream/70 hover:text-white">🚴 Delivery</button>
-      <button type="button" data-atab="store" id="admin-tab-store" class="flex-1 rounded-xl py-2 text-xs font-semibold transition text-cream/70 hover:text-white">⚙️ Store</button>
+      <button type="button" data-atab="orders" id="admin-tab-orders" class="flex-1 rounded-xl py-2 text-xs font-semibold transition gold shadow">📦 Live Orders</button>
+      <button type="button" data-atab="store" id="admin-tab-store" class="flex-1 rounded-xl py-2 text-xs font-semibold transition text-cream/70 hover:text-white">⚙️ Store Controls</button>
     </div>
 
     <!-- Tab 1: Orders Panel -->
@@ -139,36 +138,6 @@ const injectedModalsHtml = `
       </div>
       <div id="admin-orders-list" class="space-y-3 max-h-[58vh] overflow-y-auto pr-1">
         <!-- Rendered dynamically -->
-      </div>
-    </div>
-
-    <!-- Tab 2: Delivery Settings Panel -->
-    <div id="admin-panel-rates" class="mt-4 hidden space-y-4">
-      <div class="rounded-2xl border border-gold/20 bg-espresso/40 p-4">
-        <h4 class="font-serif text-sm font-semibold text-gold mb-1">Distance-based Delivery Fee</h4>
-        <p class="text-[11px] text-cream/60 mb-3">Origin Point: Cafe at Burondi Naka, Dapoli</p>
-        
-        <div class="space-y-3 text-xs">
-          <div>
-            <label class="block text-cream/70 mb-1 font-medium">Delivery Rate per KM (₹):</label>
-            <input type="number" id="adm-rate-km" min="0" step="1" class="fld" value="12">
-            <span class="text-[10px] text-cream/40">Fee charged per kilometre from cafe origin.</span>
-          </div>
-          <div>
-            <label class="block text-cream/70 mb-1 font-medium">Minimum Delivery Fee (₹):</label>
-            <input type="number" id="adm-min-fee" min="0" step="1" class="fld" value="20">
-            <span class="text-[10px] text-cream/40">Base minimum fee applied for nearby deliveries.</span>
-          </div>
-          <div>
-            <label class="block text-cream/70 mb-1 font-medium">Free Delivery Above (₹) (0 to disable):</label>
-            <input type="number" id="adm-free-above" min="0" step="50" class="fld" value="500">
-            <span class="text-[10px] text-cream/40">Orders above this amount get free delivery automatically.</span>
-          </div>
-        </div>
-
-        <button type="button" id="admin-save-rates" class="gold mt-5 w-full rounded-full py-3.5 text-xs font-semibold shadow-md active:scale-95 transition">
-          💾 Save Delivery Charges
-        </button>
       </div>
     </div>
 
@@ -255,30 +224,6 @@ function checkIsAdmin(phone) {
   }
 }
 
-// Per-KM Delivery Configuration (Origin: Burondi Naka, Dapoli)
-const DEFAULT_DELIVERY_CFG = {
-  ratePerKm: 12,
-  minFee: 20,
-  freeAbove: 500,
-  baseOrigin: 'Burondi Naka, Dapoli'
-};
-
-function getDeliveryConfig() {
-  try {
-    const raw = localStorage.getItem('mod_delivery_cfg');
-    if (raw) return { ...DEFAULT_DELIVERY_CFG, ...JSON.parse(raw) };
-  } catch (e) {}
-  return DEFAULT_DELIVERY_CFG;
-}
-
-function getDeliveryFee(itemsTotal, distKm, mode) {
-  if (mode === 'Pickup') return 0;
-  const cfg = getDeliveryConfig();
-  if (cfg.freeAbove > 0 && itemsTotal >= cfg.freeAbove) return 0;
-  const d = Math.max(0.5, parseFloat(distKm) || 2);
-  return Math.max(cfg.minFee, Math.round(d * cfg.ratePerKm));
-}
-
 // Profile Cache Helper
 function loadProfileCache() {
   try {
@@ -292,10 +237,9 @@ function loadProfileCache() {
         if (d.addr) P.addr = d.addr;
         if (d.area) P.area = d.area;
         if (d.pin) P.pin = d.pin;
-        if (d.dist) P.dist = d.dist;
+        if (d.note) P.note = d.note;
       }
     }
-    if (!P.dist) P.dist = '2';
     if (!P.mode) P.mode = 'Delivery';
     if (checkIsAdmin(P.phone)) {
       try { localStorage.setItem('mod_is_admin', 'true'); } catch (e) {}
@@ -453,12 +397,6 @@ async function openAdminModal() {
   switchAdminTab('orders');
   await renderAdminOrders();
   
-  // Fill rates settings inputs
-  const cfg = getDeliveryConfig();
-  const rEl = document.getElementById('adm-rate-km'); if (rEl) rEl.value = cfg.ratePerKm;
-  const mEl = document.getElementById('adm-min-fee'); if (mEl) mEl.value = cfg.minFee;
-  const fEl = document.getElementById('adm-free-above'); if (fEl) fEl.value = cfg.freeAbove;
-  
   const isOpen = localStorage.getItem('mod_store_open') !== 'false';
   updateStoreStatusUI(isOpen);
 }
@@ -472,7 +410,7 @@ function closeAdminModal() {
 }
 
 function switchAdminTab(tabName) {
-  ['orders', 'rates', 'store'].forEach(t => {
+  ['orders', 'store'].forEach(t => {
     const btn = document.getElementById('admin-tab-' + t);
     const panel = document.getElementById('admin-panel-' + t);
     if (btn) {
@@ -562,7 +500,7 @@ async function renderAdminOrders() {
   listEl.innerHTML = orders.map(o => {
     const stInfo = statusMap[o.st] || statusMap[0];
     const customerPhone = cleanPhone(o.phone);
-    const waText = encodeURIComponent(\`Hi \${o.customer_name || 'Customer'}, this is Moods of Desserts Dapoli regarding your order \${o.id}.\`);
+    const waText = encodeURIComponent(\`🍰 *MOODS OF DESSERTS DAPOLI* 🍨\\n_Burondi Naka, Dapoli · +91 9579464602_\\n━━━━━━━━━━━━━━━━━━━━━━━\\nHi \${o.customer_name || 'Customer'}! Regarding your order *#\${o.id}*:\\n\\n👨‍🍳 *Update:* Your delicious treats are currently being prepared fresh in our kitchen!\\n🕒 *Est. Delivery / Pickup:* ~20-30 mins\\n\\nFor any queries or adjustments, feel free to reply directly here. Thank you for choosing Moods of Desserts! 🍨✨\`);
     
     return \`
       <div class="glass rounded-2xl p-4 border border-gold/20 text-xs text-cream/80 space-y-2.5">
@@ -692,21 +630,6 @@ document.addEventListener('click', function(e) {
     return;
   }
 
-  // Admin Save Delivery Rates
-  if (e.target.closest('#admin-save-rates')) {
-    const r = parseFloat(document.getElementById('adm-rate-km')?.value || '12');
-    const m = parseFloat(document.getElementById('adm-min-fee')?.value || '20');
-    const f = parseFloat(document.getElementById('adm-free-above')?.value || '500');
-    
-    const newCfg = { ratePerKm: r, minFee: m, freeAbove: f, baseOrigin: 'Burondi Naka, Dapoli' };
-    try {
-      localStorage.setItem('mod_delivery_cfg', JSON.stringify(newCfg));
-    } catch (err) {}
-    
-    bar();
-    toast(\`Delivery charges saved: ₹\${r}/km (Min ₹\${m})! ✨\`);
-    return;
-  }
 
   // Admin Toggle Store Open / Closed
   if (e.target.closest('#adm-toggle-store')) {
@@ -922,18 +845,72 @@ const originalCustToAm = html.substring(
   html.indexOf('let AM = \'in\';')
 );
 
-const newCustToAm = `function cust() { // customer details added to WhatsApp order message
+const newCustToAm = `function buildWhatsAppOrderMessage(method = 'whatsapp') {
   loadProfileCache();
   const name = (U && U.name) || P.name || 'Customer';
-  let t = \`Customer: \${name}\\n\`;
-  if (P.phone) t += \`Phone: \${P.phone}\\n\`;
-  if (P.mode === 'Pickup') {
-    t += 'Order type: Pickup from cafe (Burondi Naka, Dapoli)\\n';
-  } else {
-    const distStr = P.dist ? \` (~ \${P.dist} km from Burondi Naka)\` : '';
-    t += \`Order type: Delivery\${distStr}\\nAddress: \${P.addr || 'Dapoli'}, \${P.area || ''} - \${P.pin || ''}\\n\`;
+  const phone = P.phone ? cleanPhone(P.phone) : '';
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  
+  if (!cur.id) {
+    cur.id = 'MOD' + Math.floor(1000 + Math.random() * 9000);
   }
-  return t + '\\n';
+  const orderId = cur.id;
+
+  const isPickup = P.mode === 'Pickup';
+  let modeBlock = '';
+  if (isPickup) {
+    modeBlock = '• *Order Type:* 🏪 *Self Pickup from Cafe*\\n• *Pickup Address:* Moods of Desserts Cafe, Burondi Naka, Dapoli';
+  } else {
+    const addrParts = [P.addr, P.area, P.pin ? ('PIN ' + P.pin) : ''].filter(Boolean);
+    const addr = addrParts.length > 0 ? addrParts.join(', ') : 'Dapoli';
+    modeBlock = \`• *Order Type:* 🚴 *Home Delivery*\\n• *Delivery Address:* \${addr}\`;
+  }
+
+  // Items formatted as numbered receipt lines with clean arrows
+  const itemsText = (cur.items || []).map((x, i) => {
+    return \`\${i + 1}. *\${x.name}* × \${x.qty}  ➔  \${inr(x.price * x.qty)}\`;
+  }).join('\\n');
+
+  const isUpi = method === 'upi';
+  const headerTitle = isUpi ? '✅ *PAYMENT CONFIRMED (UPI)*' : '🛍️ *NEW ORDER PLACED*';
+  const paymentMode = isUpi ? 'UPI Online Transfer ✅' : 'Cash on Delivery / Pay on Delivery';
+  const screenshotNote = isUpi ? '\\n📸 _Payment screenshot attached below._\\n' : '';
+  const noteBlock = P.note ? \`\\n• *Special Instructions:* \${P.note}\` : '';
+
+  return \`🍰 *MOODS OF DESSERTS* 🍨
+_Burondi Naka, Dapoli · Handcrafted Desserts & Cafe_
+━━━━━━━━━━━━━━━━━━━━━━━
+\${headerTitle}
+🧾 *Order ID:* #\${orderId}
+📅 *Date & Time:* \${dateStr}, \${timeStr}
+💳 *Payment Mode:* \${paymentMode}
+
+👤 *CUSTOMER DETAILS:*
+• *Customer Name:* \${name}
+\${phone ? \`• *Contact Number:* +91 \${phone}\\n\` : ''}\${modeBlock}\${noteBlock}
+
+📋 *ITEMS ORDERED (\${cur.n || 0} items):*
+━━━━━━━━━━━━━━━━━━━━━━━
+\${itemsText}
+━━━━━━━━━━━━━━━━━━━━━━━
+
+💰 *BILL SUMMARY:*
+• *Total Items:* \${cur.n || 0}
+• *Order Total:* \${inr(cur.t || 0)}
+• *Delivery Charges:* \${isPickup ? '₹0 (Cafe Pickup)' : 'FREE / Included'}
+━━━━━━━━━━━━━━━━━━━━━━━
+✨ *AMOUNT PAYABLE: \${inr(cur.t || 0)}* ✨
+━━━━━━━━━━━━━━━━━━━━━━━\${screenshotNote}
+📍 *Cafe Location:* Moods of Desserts, Burondi Naka, Dapoli
+🕒 *Estimated Time:* ~20-30 mins
+
+💬 _Please confirm my order and let me know the preparation/delivery time. Thank you!_ 🙏\`;
+}
+
+function cust() { // customer details added to WhatsApp order message
+  return buildWhatsAppOrderMessage('whatsapp');
 }
 
 function head() {
@@ -977,11 +954,10 @@ function sheet(open) {
 }
 
 function readForm() {
-  [['#fnm', 'name'], ['#fph', 'phone'], ['#fad', 'addr'], ['#far', 'area'], ['#fpn', 'pin'], ['#fdist', 'dist']].forEach(([q, k]) => {
+  [['#fnm', 'name'], ['#fph', 'phone'], ['#fad', 'addr'], ['#far', 'area'], ['#fpn', 'pin'], ['#fnot', 'note']].forEach(([q, k]) => {
     const el = document.querySelector(q);
     if (el) P[k] = el.value.trim();
   });
-  if (!P.dist) P.dist = '2';
   if (checkIsAdmin(P.phone)) {
     try { localStorage.setItem('mod_is_admin', 'true'); } catch (e) {}
   }
@@ -1080,10 +1056,7 @@ function acct() {
     \`;
   }
 
-  // Profile, Delivery Address & Distance Selector
-  const currentDist = P.dist || '2';
-  const estDeliveryFee = getDeliveryFee(100, currentDist, P.mode || 'Delivery');
-
+  // Profile & Delivery Address
   b.innerHTML = \`
     <h3 class="font-serif text-2xl font-bold text-cream text-left mb-3">Account & Profile</h3>
     \${headerHtml}
@@ -1107,29 +1080,13 @@ function acct() {
             \${f('far', 'Area / Locality', P.area || '')}
             \${f('fpn', 'Pincode (6 digits)', P.pin || '', 'type="tel" inputmode="numeric" maxlength="6"')}
           </div>
-
-          <!-- Distance Selector from Burondi Naka -->
-          <div class="rounded-2xl border border-gold/20 bg-espresso/60 p-3 mt-1">
-            <div class="flex items-center justify-between text-xs mb-1.5">
-              <span class="font-medium text-cream/90">Distance from Cafe (Burondi Naka):</span>
-              <span class="text-gold font-bold" id="dist-label">~\${currentDist} km (Fee: ₹\${estDeliveryFee})</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <input id="fdist" type="number" min="0.5" max="30" step="0.5" value="\${currentDist}" class="fld !w-20 text-center font-bold" placeholder="km">
-              <div class="flex flex-wrap gap-1 flex-1">
-                \${['1', '2', '3', '5', '8', '10', '12'].map(d => \`
-                  <button type="button" data-quick-dist="\${d}" class="rounded-lg px-2.5 py-1 text-[11px] font-semibold transition \${String(currentDist) === d ? 'gold shadow-sm' : 'glass text-cream/70 hover:text-white'}">\${d}km</button>
-                \`).join('')}
-              </div>
-            </div>
-            <p class="text-[10px] text-cream/50 mt-1.5">Rate: ₹\${cfg.ratePerKm}/km (Min ₹\${cfg.minFee})\${cfg.freeAbove > 0 ? \` · Free on orders above ₹\${cfg.freeAbove}\` : ''}</p>
-          </div>
         \` : \`
           <div class="px-3 py-3 rounded-2xl bg-cream/5 text-xs text-cream/80 border border-gold/15">
             📍 Pickup Location: <strong>Moods of Desserts Cafe</strong>, Burondi Naka, Dapoli.<br>
-            <span class="text-green-400 font-semibold mt-1 inline-block">✓ ₹0 Delivery Charge on Pickup</span>
+            <span class="text-green-400 font-semibold mt-1 inline-block">✓ Self-pickup from cafe counter</span>
           </div>
         \`}
+        \${f('fnot', 'Special Instructions (e.g. Less sweet, extra toppings, call on arrival)', P.note || '')}
       </div>
       <p id="aerr" class="mt-2 min-h-[1rem] text-xs text-gold font-medium"></p>
       <button type="button" id="asave" class="gold mt-2 w-full rounded-full px-6 py-3.5 text-sm font-semibold transition active:scale-95 shadow-lg shadow-gold/20 flex items-center justify-center gap-2">
@@ -1159,53 +1116,40 @@ if (html.includes(originalCustToAm)) {
   html = html.replace(originalCustToAm, newCustToAm);
 }
 
-// 10. Update bar() and pay() for Per-KM Delivery Calculations
+// 10. Update bar() and pay() for Orders & WhatsApp Formatting
 const newBar = `function bar() {
   loadProfileCache();
   const sel = SKUS.filter(x => cart[x.k]);
   const n = sel.reduce((a, x) => a + cart[x.k], 0);
-  const itemsTotal = sel.reduce((a, x) => a + cart[x.k] * x.p, 0);
-  
-  const dist = parseFloat(P.dist || 2);
-  const deliveryFee = getDeliveryFee(itemsTotal, dist, P.mode || 'Delivery');
-  const grandTotal = itemsTotal + deliveryFee;
-  const cfg = getDeliveryConfig();
+  const t = sel.reduce((a, x) => a + cart[x.k] * x.p, 0);
 
   const cbar = $('#cbar');
   if (cbar) cbar.classList.toggle('off', !n);
   
   const cn = $('#cn');
   if (cn) {
-    let modeText = P.mode === 'Pickup' ? 'Pickup (Free)' : (deliveryFee === 0 ? 'FREE Del.' : \`+ ₹\${deliveryFee} Del. (\${dist}km)\`);
+    let modeText = P.mode === 'Pickup' ? 'Pickup' : 'Delivery';
     cn.textContent = \`\${n} \${n === 1 ? 'item' : 'items'} · \${modeText}\`;
   }
   
-  tween(grandTotal);
+  tween(t);
+
+  if (!cur.id || !n) {
+    cur.id = 'MOD' + Math.floor(1000 + Math.random() * 9000);
+  }
 
   const lines = sel.map((x, i) => \`\${i + 1}. \${x.n} × \${cart[x.k]} = \${inr(x.p * cart[x.k])}\`);
   
-  let feeText = '';
-  if (P.mode === 'Pickup') {
-    feeText = \`\\nItems Subtotal: \${inr(itemsTotal)}\\nDelivery: ₹0 (Pickup from Burondi Naka cafe)\`;
-  } else if (deliveryFee === 0) {
-    feeText = \`\\nItems Subtotal: \${inr(itemsTotal)}\\nDelivery: FREE (Special Offer on ₹\${cfg.freeAbove}+)\`;
-  } else {
-    feeText = \`\\nItems Subtotal: \${inr(itemsTotal)}\\nDelivery Charge (~ \${dist} km @ ₹\${cfg.ratePerKm}/km): \${inr(deliveryFee)}\`;
-  }
-
-  const msg = \`*New Order: Moods of Desserts* 🍰\\n\\n\${cust()}\${lines.join('\\n')}\${feeText}\\n*Grand Total: \${inr(grandTotal)}*\\n\\nPlease confirm availability and delivery/pickup time. Thank you!\`;
-  
   cur = {
+    id: cur.id,
     n,
-    t: grandTotal,
-    itemsTotal,
-    deliveryFee,
-    dist,
+    t,
     mode: P.mode || 'Delivery',
     lines,
     items: sel.map(x => ({ sku: x.k, name: x.n, price: x.p, qty: cart[x.k] }))
   };
-  
+
+  const msg = buildWhatsAppOrderMessage('whatsapp');
   const cbtn = $('#cbtn');
   if (cbtn) cbtn.href = waLink(msg);
 }`;
@@ -1216,18 +1160,18 @@ if (barStart !== -1 && barEnd !== -1) {
   html = html.substring(0, barStart) + newBar + '\n\n  ' + html.substring(barEnd);
 }
 
-// 11. Update pay() for UPI checkout with Delivery Fee breakdown
+// 11. Update pay() for UPI checkout with Upgraded WhatsApp Confirmation
 const newPay = `function pay() {
   if (!cur.t) return;
-  const link = \`upi://pay?pa=\${UPI_ID}&pn=\${encodeURIComponent(UPI_NAME)}&am=\${cur.t.toFixed(2)}&cu=INR&tn=\${encodeURIComponent('Order at Moods of Desserts')}\`;
+  const link = \`upi://pay?pa=\${UPI_ID}&pn=\${encodeURIComponent(UPI_NAME)}&am=\${cur.t.toFixed(2)}&cu=INR&tn=\${encodeURIComponent('Order ' + (cur.id || 'MOD') + ' at Moods of Desserts')}\`;
   $('#uamt').textContent = inr(cur.t);
   $('#uid').textContent = UPI_ID;
   $('#uopen').href = link;
   $('#uqr').innerHTML = '';
   if (window.QRCode) new QRCode($('#uqr'), { text: link, width: 170, height: 170, colorDark: '#2A0E25', colorLight: '#F5EFE6' });
   
-  let feeNote = cur.deliveryFee > 0 ? \` (Incl. ₹\${cur.deliveryFee} delivery for \${cur.dist} km)\` : '';
-  $('#pwa').href = waLink(\`*PAID via UPI: Moods of Desserts* ✅\\nGrand Total: \${inr(cur.t)}\${feeNote}\\n\\n\${cust()}\${cur.lines.join('\\n')}\\n\\nI’ll attach the payment screenshot here. Please confirm order and delivery time. Thank you!\`);
+  const upiMsg = buildWhatsAppOrderMessage('upi');
+  $('#pwa').href = waLink(upiMsg);
   const o = $('#paid'); if (o) { o.classList.remove('hidden'); o.classList.add('grid'); }
 }`;
 
@@ -1253,13 +1197,10 @@ const oldPlaced = `async function placed(method) { // save the order in Supabase
 const newPlaced = `async function placed(method) { // save the order in Supabase; WhatsApp / UPI continue as before
   if (!cur || !cur.n) return;
   loadProfileCache();
-  const snap = { ...cur }, mode = P.mode || 'Delivery', no = 'MOD' + Math.floor(1000 + Math.random() * 9000);
+  const snap = { ...cur }, mode = P.mode || 'Delivery', no = cur.id || ('MOD' + Math.floor(1000 + Math.random() * 9000));
   ord = {
     id: no,
     t: snap.t,
-    itemsTotal: snap.itemsTotal || snap.t,
-    deliveryFee: snap.deliveryFee || 0,
-    dist: snap.dist || 2,
     n: snap.n,
     mode,
     st: 0,
@@ -1361,7 +1302,6 @@ const newTrk = `async function trk() {
           </div>
           <div class="text-right">
             <p class="font-serif text-2xl font-bold text-gold">\${inr(active.t || 0)}</p>
-            \${active.deliveryFee > 0 ? \`<p class="text-[10px] text-cream/50">(Incl. ₹\${active.deliveryFee} Del.)</p>\` : ''}
           </div>
         </div>
 
@@ -1382,7 +1322,7 @@ const newTrk = `async function trk() {
         \` : ''}
 
         <div class="mt-4 pt-3 border-t border-gold/15 flex gap-2">
-          <a data-wa="Hi Moods of Desserts! Checking on my order \${esc(active.id || '')}" target="_blank" rel="noopener" class="flex-1 rounded-full border border-gold/40 px-3 py-2 text-center text-xs font-semibold text-gold transition hover:bg-gold/10 flex items-center justify-center gap-1.5">
+          <a data-wa="🍰 *ORDER STATUS ENQUIRY* 🍨%0A*Moods of Desserts, Burondi Naka, Dapoli*%0A━━━━━━━━━━━━━━━━━━━━━━━%0AHi! I'm checking on the live status of my order:%0A%0A🧾 *Order ID:* #\${esc(active.id || '')}%0A👤 *Customer:* \${esc(active.customer_name || 'Customer')}%0A💰 *Grand Total:* \${inr(active.t || 0)}%0A%0ACould you please give me an update on preparation and delivery time? Thank you! 🙏" target="_blank" rel="noopener" class="flex-1 rounded-full border border-gold/40 px-3 py-2 text-center text-xs font-semibold text-gold transition hover:bg-gold/10 flex items-center justify-center gap-1.5">
             <i data-lucide="message-circle" class="h-3.5 w-3.5"></i> WhatsApp Help
           </a>
         </div>
@@ -1466,23 +1406,6 @@ const newAbodyClick = `$('#abody').addEventListener('click', async e => {
   if (t.id === 'tab-login-phone') { LOGIN_TAB = 'phone'; acct(); return; }
   if (t.id === 'tab-login-email') { LOGIN_TAB = 'email'; acct(); return; }
 
-  // Quick Distance Chips
-  if (t.dataset.quickDist) {
-    const dVal = t.dataset.quickDist;
-    const dInput = document.getElementById('fdist');
-    if (dInput) dInput.value = dVal;
-    P.dist = dVal;
-    const lbl = document.getElementById('dist-label');
-    if (lbl) {
-      const fee = getDeliveryFee(100, dVal, P.mode || 'Delivery');
-      lbl.textContent = \`~\${dVal} km (Fee: ₹\${fee})\`;
-    }
-    readForm();
-    acct();
-    bar();
-    return;
-  }
-
   // Mobile / Admin Login Handler
   if (t.id === 'btn-mobile-login') {
     const phInput = document.getElementById('lph');
@@ -1528,7 +1451,7 @@ const newAbodyClick = `$('#abody').addEventListener('click', async e => {
         addr: P.addr || '',
         area: P.area || '',
         pin: P.pin || '',
-        dist: P.dist || '2'
+        note: P.note || ''
       }));
     } catch (e) {}
 
@@ -1629,7 +1552,7 @@ const newAbodyClick = `$('#abody').addEventListener('click', async e => {
         addr: P.addr || '',
         area: P.area || '',
         pin: P.pin || '',
-        dist: P.dist || '2'
+        note: P.note || ''
       }));
     } catch (e) {}
 
@@ -1723,6 +1646,22 @@ setTimeout(() => {
 
 if (html.includes(oldInit)) {
   html = html.replace(oldInit, newInit);
+}
+
+// 16. Upgrade General Order & Custom Cake WhatsApp Links
+html = html.replace(
+  /data-wa="Hi Moods of Desserts! I(?:’|')d like to place an order\."/g,
+  'data-wa="🍰 *MOODS OF DESSERTS, DAPOLI* 🍨%0A_Burondi Naka, Dapoli · Handcrafted Desserts & Cafe_%0A━━━━━━━━━━━━━━━━━━━━━━━%0AHi Team Moods of Desserts! I would like to explore today\'s specials and place an order. Could you please share the available menu? Thank you! 🙏"'
+);
+
+const cakeWaStart = html.indexOf('inquire about a custom cake');
+if (cakeWaStart !== -1) {
+  const dataWaStart = html.lastIndexOf('data-wa="', cakeWaStart);
+  const dataWaEnd = html.indexOf('"', dataWaStart + 9);
+  if (dataWaStart !== -1 && dataWaEnd !== -1) {
+    const upgradedCakeWa = 'data-wa="🎂 *CUSTOM CAKE INQUIRY: MOODS OF DESSERTS* 🍰%0A_Burondi Naka, Dapoli · +91 9579464602_%0A━━━━━━━━━━━━━━━━━━━━━━━%0AHi Team Moods of Desserts! I would like to order a handcrafted custom cake:%0A%0A🎉 *Occasion:* %0A🍫 *Preferred Flavour:* %0A⚖️ *Weight / Size:* (0.5 Kg / 1 Kg / 2 Kg)%0A📅 *Required Date & Time:* %0A📍 *Order Type:* Pickup (Burondi Naka) / Delivery (Dapoli)%0A✍️ *Name / Message on Cake:* %0A📸 *Reference Photo:* (Attaching image below)%0A%0APlease share pricing and availability. Thank you! 🙏"';
+    html = html.substring(0, dataWaStart) + upgradedCakeWa + html.substring(dataWaEnd + 1);
+  }
 }
 
 // Write to dist/index.html and index.html

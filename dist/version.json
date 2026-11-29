@@ -1,9 +1,9 @@
 {
-  "version": "1.0.7",
-  "build_number": 8,
-  "title": "Official Logo, Admin Dashboard & Per-KM Delivery! 🍰",
-  "notes": "Brand new launcher logo, Admin portal for orders, distance-based delivery rates, and phone/email login.",
+  "version": "1.0.8",
+  "build_number": 9,
+  "title": "Upgraded WhatsApp Receipts & Simplified Ordering! 🍰",
+  "notes": "Premium receipt-style WhatsApp order messages, simplified delivery & pickup without km complexity.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-29T10:12:37.156Z"
+  "released_at": "2026-11-29T12:14:26.024Z"
 }
