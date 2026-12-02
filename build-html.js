@@ -195,8 +195,8 @@ if (html.includes(oldBottomNavButtons)) {
 // 8. Inject Live In-App OTA Update, Multi-Auth, Per-KM Delivery & Admin Logic
 const liveUpdateAndAdminLogic = `
 // ---- Live In-App OTA Updates, Per-KM Delivery, Multi-Auth & Admin Logic ----
-const CURRENT_VERSION = '1.0.7';
-const CURRENT_BUILD = 8;
+const CURRENT_VERSION = '1.0.9';
+const CURRENT_BUILD = 10;
 let pendingUpdate = null;
 const GOOGLE_CLIENT_ID = '358742876615-YOUR_CLIENT_ID.apps.googleusercontent.com';
 const LOCAL_ORDERS_KEY = 'mod_orders_cache';
@@ -972,7 +972,6 @@ function acct() {
 
   const activeVer = localStorage.getItem('mod_live_ota_ver') || CURRENT_VERSION;
   const isAdmin = checkIsAdmin();
-  const cfg = getDeliveryConfig();
   const f = (id, ph, v, x = '') => \`<input id="\${id}" placeholder="\${ph}" value="\${esc(v || '')}" class="fld" \${x}>\`;
 
   // Header: User Profile Card (if signed in) or Multi-Method Login Card
@@ -996,7 +995,7 @@ function acct() {
           <div class="flex items-center justify-between">
             <div>
               <p class="font-serif font-bold text-gold text-sm">👑 Administrator Access Active</p>
-              <p class="text-[11px] text-cream/70">Manage live orders, per-km delivery rates & store status</p>
+              <p class="text-[11px] text-cream/70">Manage live orders & store status</p>
             </div>
             <button type="button" id="btn-open-admin" class="gold rounded-full px-3.5 py-1.5 text-xs font-bold shadow transition active:scale-95 flex items-center gap-1 shrink-0">
               <span>Open Portal</span> →
@@ -1241,6 +1240,12 @@ const newPlaced = `async function placed(method) { // save the order in Supabase
 if (html.includes(oldPlaced)) {
   html = html.replace(oldPlaced, newPlaced);
 }
+
+// 12b. Guard lastOrder against unauthenticated or local-phone-only users
+html = html.replace(
+  'async function lastOrder() { // newest order of the signed-in customer, with the status the cafe set\n  if (!SB_ON || !U) return ord;\n  await fresh();\n  const r = await sbf(`/rest/v1/orders?user_id=eq.${U.id}',
+  'async function lastOrder() { // newest order of the signed-in customer, with the status the cafe set\n  if (!SB_ON || !U || !U.id || !SB.s || !SB.s.access_token) return ord;\n  await fresh();\n  if (!U || !U.id) return ord;\n  const r = await sbf(`/rest/v1/orders?user_id=eq.${U.id}'
+);
 
 // 13. Update trk() to show live active tracking, past order history & delivery charge breakdown
 const oldTrk = `async function trk() {

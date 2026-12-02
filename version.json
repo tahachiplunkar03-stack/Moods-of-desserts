@@ -1,9 +1,9 @@
 {
-  "version": "1.0.8",
-  "build_number": 9,
-  "title": "Upgraded WhatsApp Receipts & Simplified Ordering! 🍰",
-  "notes": "Premium receipt-style WhatsApp order messages, simplified delivery & pickup without km complexity.",
+  "version": "1.0.9",
+  "build_number": 10,
+  "title": "Fix Account Section & Upgraded Receipts 🍰",
+  "notes": "Fixed account modal opening issue, simplified ordering, and upgraded WhatsApp receipts.",
   "update_type": "live",
   "force_update": false,
-  "released_at": "2026-11-29T12:14:26.024Z"
+  "released_at": "2026-12-02T14:51:47.854Z"
 }

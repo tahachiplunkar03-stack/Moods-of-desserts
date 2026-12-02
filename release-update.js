@@ -87,13 +87,16 @@ const req = https.request(url, {
     'Prefer': 'return=minimal'
   }
 }, res => {
-  console.log('\n======================================================');
-  console.log(`🚀 RELEASE DEPLOYED: v${nextVersion} (Build #${nextBuild})`);
-  console.log(`📝 Title: ${title}`);
-  console.log(`📋 Notes: ${notes}`);
-  console.log(`📡 Supabase Sync Status: ${res.statusCode === 201 ? 'Success (201)' : 'HTTP ' + res.statusCode}`);
-  console.log('======================================================');
-  console.log('✨ All active users will now receive the In-App Update popup automatically!\n');
+  res.resume();
+  res.on('end', () => {
+    console.log('\n======================================================');
+    console.log(`🚀 RELEASE DEPLOYED: v${nextVersion} (Build #${nextBuild})`);
+    console.log(`📝 Title: ${title}`);
+    console.log(`📋 Notes: ${notes}`);
+    console.log(`📡 Supabase Sync Status: ${res.statusCode === 201 ? 'Success (201)' : 'HTTP ' + res.statusCode}`);
+    console.log('======================================================');
+    console.log('✨ All active users will now receive the In-App Update popup automatically!\n');
+  });
 });
 
 req.on('error', err => {

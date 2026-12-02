@@ -812,8 +812,8 @@ const GL = (() => {
 
 
 // ---- Live In-App OTA Updates, Per-KM Delivery, Multi-Auth & Admin Logic ----
-const CURRENT_VERSION = '1.0.8';
-const CURRENT_BUILD = 9;
+const CURRENT_VERSION = '1.0.9';
+const CURRENT_BUILD = 10;
 let pendingUpdate = null;
 const GOOGLE_CLIENT_ID = '358742876615-YOUR_CLIENT_ID.apps.googleusercontent.com';
 const LOCAL_ORDERS_KEY = 'mod_orders_cache';
@@ -1607,7 +1607,6 @@ function acct() {
 
   const activeVer = localStorage.getItem('mod_live_ota_ver') || CURRENT_VERSION;
   const isAdmin = checkIsAdmin();
-  const cfg = getDeliveryConfig();
   const f = (id, ph, v, x = '') => `<input id="${id}" placeholder="${ph}" value="${esc(v || '')}" class="fld" ${x}>`;
 
   // Header: User Profile Card (if signed in) or Multi-Method Login Card
@@ -1631,7 +1630,7 @@ function acct() {
           <div class="flex items-center justify-between">
             <div>
               <p class="font-serif font-bold text-gold text-sm">👑 Administrator Access Active</p>
-              <p class="text-[11px] text-cream/70">Manage live orders, per-km delivery rates & store status</p>
+              <p class="text-[11px] text-cream/70">Manage live orders & store status</p>
             </div>
             <button type="button" id="btn-open-admin" class="gold rounded-full px-3.5 py-1.5 text-xs font-bold shadow transition active:scale-95 flex items-center gap-1 shrink-0">
               <span>Open Portal</span> →
@@ -1733,7 +1732,7 @@ function acct() {
     <div class="mt-5 flex items-center justify-between rounded-2xl border border-gold/25 bg-cream/5 px-4 py-3 text-left">
       <div>
         <p class="text-xs font-semibold text-cream">App Version</p>
-        <p class="text-[11px] text-cream/60">v<span id="app-ver">1.0.8</span> · <span class="text-green-400">Up to date ✨</span></p>
+        <p class="text-[11px] text-cream/60">v<span id="app-ver">1.0.9</span> · <span class="text-green-400">Up to date ✨</span></p>
       </div>
       <button type="button" id="btn-check-update" class="rounded-full border border-gold/40 px-3.5 py-1.5 text-xs font-semibold text-gold transition active:scale-95 hover:bg-gold/10 flex items-center gap-1.5 shadow-sm">
         <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i> Check update
@@ -2072,8 +2071,9 @@ $('#tacc').onclick = () => $('#abtn').click();
 let ord = null, ot;
 const STAT = { placed: 0, preparing: 1, ready: 2, out_for_delivery: 2, completed: 3 };
 async function lastOrder() { // newest order of the signed-in customer, with the status the cafe set
-  if (!SB_ON || !U) return ord;
+  if (!SB_ON || !U || !U.id || !SB.s || !SB.s.access_token) return ord;
   await fresh();
+  if (!U || !U.id) return ord;
   const r = await sbf(`/rest/v1/orders?user_id=eq.${U.id}&select=order_no,total,item_count,mode,status,created_at&order=created_at.desc&limit=1`);
   const d = r.data && r.data[0];
   return d ? { id: d.order_no, t: Number(d.total), n: d.item_count, mode: d.mode, st: STAT[d.status] ?? 0, cancelled: d.status === 'cancelled' } : ord;
